@@ -1,0 +1,10 @@
+{
+  "name": "documind-ai",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently \"npm run dev --prefix server\" \"npm run dev --prefix client\""
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}
