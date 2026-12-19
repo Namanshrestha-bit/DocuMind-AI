@@ -1,12 +1,17 @@
+
 <div align="center">
 
 # 📄 DocuMind AI
 
-**AI-powered document intelligence — upload, understand, and converse with your documents.**
+### Turn documents into knowledge you can explore.
 
-Upload PDFs, Word docs, PowerPoints, text files, or images and instantly get AI-generated summaries, structured notes, plain-English explanations, and a RAG-powered chat assistant that answers questions grounded strictly in your own content.
+Upload documents, generate AI-assisted summaries and notes, and ask questions with answers grounded in your source material.
 
-[Live Demo](https://documind-ai-brown.vercel.app) · [GitHub Profile](https://github.com/Namanshrestha-bit)
+<p>
+  <a href="https://documind-ai-brown.vercel.app/"><strong>Live Demo</strong></a>
+  &nbsp;•&nbsp;
+  <a href="https://github.com/Namanshrestha-bit/DocuMind-AI"><strong>GitHub Repository</strong></a>
+</p>
 
 ![DocuMind AI landing page](docs/screenshots/hero.png)
 
@@ -18,185 +23,212 @@ Upload PDFs, Word docs, PowerPoints, text files, or images and instantly get AI-
 
 - [Overview](#overview)
 - [Features](#features)
-- [Tech Stack](#tech-stack)
-- [Architecture](#architecture)
+- [Screenshots](#screenshots)
+- [How It Works](#how-it-works)
+- [Technology Stack](#technology-stack)
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
 - [Environment Variables](#environment-variables)
-- [API Reference](#api-reference)
-- [Design Decisions Worth Knowing](#design-decisions-worth-knowing)
+- [API Overview](#api-overview)
+- [Important Implementation Notes](#important-implementation-notes)
 - [Known Limitations](#known-limitations)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
+- [Maintainer](#maintainer)
 
 ---
 
 ## Overview
 
-DocuMind AI is a full-stack MERN application built to go beyond simple "upload and summarize" tools. It combines fast document processing with a proper **Retrieval-Augmented Generation (RAG)** pipeline, so users can not only generate summaries/notes/explanations but also **have a grounded conversation** with their documents — with citations, semantic search, and zero hallucinated answers outside the source material.
+**DocuMind AI** is a full-stack document intelligence application. It helps users work with information inside PDFs, Word documents, PowerPoint presentations, text files, and images.
 
-It supports both anonymous, single-session use and full account-based history via Google OAuth, with a persistent session sidebar modeled after Claude/Gemini's own chat interfaces.
+Instead of treating a document as a file that can only be read, DocuMind AI turns its extracted content into material users can explore. Users can generate a summary, create revision-friendly notes, request a beginner-friendly explanation, or ask questions through a Retrieval-Augmented Generation (RAG) chat interface.
 
-The project combines document processing, retrieval-augmented generation, and persistent sessions, with practical patterns such as caching, deduplication, rate limiting, and graceful failure handling.
+The chat workflow retrieves relevant document chunks before generating an answer. Responses are designed to stay grounded in the uploaded material, and source references are displayed to help users inspect the context behind an answer.
 
----
+**Try the application:** https://documind-ai-brown.vercel.app/
 
 ## Features
 
-### 📥 Document Ingestion
-- Multi-file upload (drag-and-drop or file picker) — PDF, DOC/DOCX, PPT/PPTX, TXT, PNG/JPG/WEBP
-- Text extraction per format:
-  - PDF: table-aware extraction (text grouped by row position, not just concatenated)
-  - DOCX: via Mammoth
-  - PPTX: via officeparser (slide text, not just titles)
-  - Images: OCR via Tesseract.js
-- Automatic low-text-density detection (flags scanned/image-heavy documents so the AI never silently guesses at content it couldn't read)
-- Auto-generated human-readable display names extracted directly from document content (zero extra API cost)
+### 1. Multi-format Document Upload
 
-### 🧠 AI Content Generation
-Three content-adaptive generation modes (not fixed templates — structure adapts to what the document actually is):
-- **Summary** — key points, structured per document type (resume, report, paper, deck, etc.)
-- **Notes** — revision-ready, heavily bulleted, bolded key terms
-- **Explain** — a full walkthrough for someone encountering the material for the first time
+- Upload one or multiple files using drag-and-drop or the file picker.
+- Supported formats: PDF, DOC, DOCX, PPT, PPTX, TXT, PNG, JPG, and WEBP.
+- Extract text from PDFs, Word documents, PowerPoint files, and standalone images.
+- Uses table-aware PDF extraction, Mammoth for DOCX, officeparser for PPTX, and Tesseract.js for image OCR.
+- Detects documents with low extracted-text density and surfaces a warning instead of silently treating unreadable content as usable text.
+- Generates human-readable document display names from extracted content.
 
-Powered by **Gemini 2.5 Flash**, with:
-- Dynamic token budgeting (fixed ceilings + a content-length-aware floor, so long dense documents are never cut off)
-- Head + tail trimming for oversized documents (preserves both opening context and conclusion)
-- Targeted retry logic for truncated or empty responses
-- **Inline glossary** — Gemini appends a JSON glossary of the hardest terms in the same call (zero extra requests); the UI renders them as hover tooltips on desktop and tap-to-toggle popups on mobile
-- **Document scoping** — for multi-file uploads, checkboxes let you generate a Summary/Notes/Explain from only a chosen subset of documents; each subset's result is cached and restored independently
+### 2. AI-Powered Content Generation
 
-![Notes view with glossary tooltip](docs/screenshots/summary-glossary.png)
+Choose from three generation modes:
 
-### 💬 RAG-Based "Ask Questions" Chat
-- Full semantic search pipeline: chunking → embedding → MongoDB Atlas Vector Search → top-k retrieval
-- Answers are grounded **only** in retrieved document chunks — the model is instructed to refuse rather than guess when context is insufficient
-- Prompt-injection guardrails (document content is always treated as data, never as instructions)
-- Source citations shown per answer
-- Full-screen chat overlay with desktop sidebar + mobile hamburger nav, styled after Claude/Gemini's interface
-- In-session answer caching (identical repeated questions cost zero extra tokens)
-- Balanced per-document retrieval for multi-document sessions — runs one vector search per selected document instead of a single global top-k, so no document gets silently starved out of the answer
-- Graceful degradation messaging if embeddings failed at upload time (transient Gemini overload), instead of a confusing "no answer found"
+| Mode | Description |
+|---|---|
+| **Summary** | Produces a structured overview and highlights the main ideas. |
+| **Notes** | Creates revision-friendly notes with clear sections, bullets, and emphasized terms. |
+| **Explain** | Walks through the document content in accessible language. |
 
-![RAG chat with source citations](docs/screenshots/chat.png)
+Generation uses Google Gemini 2.5 Flash. The implementation includes content-aware token budgeting, handling for oversized documents, and retry logic for empty or truncated responses.
 
-### 🗂️ Session History & Persistence (for signed-in users)
-- Every upload batch is saved as a "session" — documents + generated responses + full chat history
-- Reopening a session costs **zero API calls** to review past work
-- Session titles are auto-generated using a spread-sampling technique (head + middle + tail of the document) via Groq's free-tier `llama-3.1-8b-instant`; multi-document uploads get one combined title — a shared theme if the files are related, or a `TopicA + TopicB + TopicC` breakdown if they're not — with a silent fallback to a filename-based title if Groq is unavailable or slow
-- Rolling 20-session limit per user (oldest sessions auto-pruned)
-- Embeddings are deduplicated by content hash — re-uploading an identical file reuses existing vectors instead of re-embedding
+Additional capabilities:
 
-### 🔐 Authentication
-- Google OAuth (Sign in with Google) — fully optional; the app works anonymously too
-- Custom JWT issued after Google verification (7-day expiry)
-- Self-healing auth: an expired/invalid token automatically clears itself and drops the user back to a logged-out state instead of silently failing
-- User-supplied Gemini API keys are encrypted server-side (AES-256-GCM) and tied to an anonymous device cookie, never `localStorage`
-- Anonymous users get 5 lifetime free requests, enforced against **both** the device cookie and IP address (so clearing cookies alone can't reset the cap); signing in removes it entirely
-- An anonymous session (documents, chat, and generated Summary/Notes/Explain) auto-restores after a refresh and can be saved permanently on login
-- **Shared-key security alerts** — if the same Gemini API key gets registered on a different device/account, the original owner receives an in-app notification (device/browser context only — never the other identity) so they can rotate a possibly-leaked key
+- Automatic glossary generation for difficult terms.
+- Document-specific generation for multiple uploaded files.
+- Caching of previously generated results.
+- Adaptive content formatting based on document type.
 
-### 🎨 UI/UX
-- Full-screen chat experience benchmarked against Claude and Gemini's own interfaces
-- Framer Motion animations, scoped intentionally (message entrance, mode crossfade — no decorative motion)
-- Responsive design, mobile-first bug-fixing priority
-- Global minimal scrollbar styling, scroll-fade blur overlays
-- Always-visible copy-to-clipboard on chat bubbles and generated responses
-- **Installable PWA** — manifest + Workbox service worker, works as a standalone app on mobile/desktop, with an in-app prompt when a new version is available
-- Mobile-specific navigation: hamburger menu with mode switching + per-document checkboxes, replacing the desktop sidebar on small screens
+### 3. RAG-Based Document Chat
 
-<img src="docs/screenshots/mobile.png" alt="Mobile view with hamburger navigation" width="320" />
+- Ask natural-language questions about uploaded documents.
+- Splits extracted text into overlapping chunks and creates embeddings.
+- Uses MongoDB Atlas Vector Search to retrieve relevant content.
+- Generates answers using retrieved context rather than sending the entire document for every chat question.
+- Displays source citations with answers.
+- Includes prompt-injection safeguards that treat document text as data, not as instructions.
+- Supports retrieval across multiple selected documents.
+- Caches repeated questions within a session.
+- Provides fallback messaging when embeddings are unavailable.
 
-### 🔔 Notifications & Alerts
-- In-app notification bell (signed-in users only) — currently used for security alerts when your saved Gemini key is detected on another device/account
-- Desktop: full message inline; mobile: compact swipeable list (swipe to delete, tap for detail)
-- Rolling cap of 3 notifications per user — oldest are auto-pruned
+![DocuMind AI chat interface](docs/screenshots/chat.png)
+
+### 4. Accounts and Session History
+
+- Optional Google sign-in; the application also supports anonymous use.
+- Signed-in users can save upload batches as sessions.
+- Saved sessions retain documents, generated content, and chat history.
+- Reopening a saved session loads stored data rather than repeating the original AI generation requests.
+- Anonymous work can be restored after a page refresh and saved after sign-in.
+- Session titles can be generated with Groq, with a fallback when the service is unavailable.
+
+### 5. API-Key Handling and Usage Controls
+
+- Users can provide their own Gemini API key.
+- User-provided keys are encrypted on the server using AES-256-GCM.
+- Anonymous usage is limited to five lifetime requests, with enforcement based on device and IP information.
+- AI endpoints are rate-limited to help protect API quotas.
+- Security notifications can alert a signed-in user when a saved API key is detected from another device or account.
+
+### 6. Responsive Interface and PWA Support
+
+- Responsive layouts for desktop and mobile screens.
+- Full-screen document chat with desktop sidebar navigation and mobile navigation.
+- Glossary terms are available through hover interactions on desktop and tap interactions on mobile.
+- Installable Progressive Web App (PWA) support using Workbox through `vite-plugin-pwa`.
+- In-app update prompts when a new version is available.
+
+## Screenshots
+
+### Landing Page
+
+![Landing page](docs/screenshots/hero.png)
+
+### Document Notes and Glossary
+
+![Notes and glossary](docs/screenshots/summary-glossary.png)
+
+### AI Document Chat
+
+![AI chat](docs/screenshots/chat.png)
+
+### Mobile Interface
+
+![Mobile interface](docs/screenshots/mobile.png)
 
 ---
 
-## Tech Stack
+## How It Works
 
-| Layer | Technology |
+At a high level, the application follows this workflow:
+
+```mermaid
+flowchart TD
+    A[Upload documents] --> B[Extract text]
+    B --> C{Choose an action}
+    C --> D[Summary, Notes, or Explain]
+    C --> E[Chunk document text]
+    E --> F[Generate embeddings]
+    F --> G[Store vectors in MongoDB Atlas]
+    G --> H[Retrieve relevant chunks]
+    H --> I[Generate grounded chat response]
+    D --> J[Display result]
+    I --> J
+    J --> K[Optionally save session]
+```
+
+### RAG Pipeline
+
+1. Extracted document text is split into chunks of approximately 6,000 characters with a 200-character overlap.
+2. Each chunk is embedded using Google's `gemini-embedding-001` model with 768 dimensions.
+3. Chunks and their embeddings are stored in MongoDB Atlas.
+4. A user question is embedded and used to retrieve relevant chunks through Atlas Vector Search.
+5. The retrieved context is passed to the generation model to produce an answer with source references.
+
+The MongoDB Atlas Vector Search index must be configured as described in [Getting Started](#getting-started).
+
+## Technology Stack
+
+| Layer | Technologies |
 |---|---|
 | Frontend | React 19, Vite, Tailwind CSS v4, Framer Motion, React Router |
-| Backend | Node.js, Express 5, Mongoose |
-| Database | MongoDB Atlas (+ Atlas Vector Search) |
-| AI — Generation | Google Gemini 2.5 Flash |
-| AI — Embeddings | Gemini `gemini-embedding-001` (768 dimensions) |
-| AI — Session Titles | Groq (`llama-3.1-8b-instant`, free tier) |
-| Auth | Google OAuth 2.0 + custom JWT |
-| Text Extraction | pdfjs-dist, mammoth, officeparser, tesseract.js |
+| Backend | Node.js, Express 5 |
+| Database | MongoDB Atlas, Mongoose, Atlas Vector Search |
+| AI Generation | Google Gemini 2.5 Flash |
+| Embeddings | Google `gemini-embedding-001` (768 dimensions) |
+| Session Title Generation | Groq (`llama-3.1-8b-instant`) |
+| Authentication | Google OAuth 2.0, JSON Web Tokens (JWT) |
+| Document Processing | pdfjs-dist, Mammoth, officeparser, Tesseract.js |
 | Security | Helmet, express-rate-limit, CORS allowlisting |
-| PWA | vite-plugin-pwa (Workbox service worker, installable manifest) |
-
----
-
-## Architecture
-
-```
-                       ┌──────────────────────┐
-                       │   React (Vite) SPA   │
-                       │  Tailwind + Framer    │
-                       └──────────┬───────────┘
-                                  │ REST (axios)
-                       ┌──────────▼───────────┐
-                       │   Express API Layer   │
-                       │ (auth / upload / ai / │
-                       │      sessions)        │
-                       └──────────┬───────────┘
-                 ┌────────────────┼────────────────┐
-                 │                │                │
-        ┌────────▼───────┐ ┌──────▼──────┐  ┌──────▼───────┐
-        │  Gemini 2.5     │ │   MongoDB   │  │     Groq      │
-        │  Flash (gen)    │ │   Atlas +   │  │ (session      │
-        │  + Embeddings   │ │   Vector    │  │  titles only) │
-        │                 │ │   Search    │  │               │
-        └─────────────────┘ └─────────────┘  └───────────────┘
-```
-
-**Two document-reading paths, by design:**
-- **Fresh upload** → served from an in-memory `knowledgeStore` (fast, no DB round-trip needed for a first-time Summary/Notes/Explain)
-- **Reopened session** → served directly from MongoDB (the in-memory store is gone after a server restart/new upload — sessions never depend on it)
-
-**RAG pipeline:** documents are chunked (6,000 chars, 200-char overlap) → embedded via Gemini `gemini-embedding-001` (768-dim) → stored in MongoDB with a 24-hour TTL for anonymous/unsaved uploads → promoted to permanent once a session is saved → retrieved via `$vectorSearch` scoped to the relevant document/session.
-
----
+| PWA | vite-plugin-pwa, Workbox |
 
 ## Project Structure
 
-```
-ai-document-assistant/
+```text
+DocuMind-AI/
 ├── client/
+│   ├── public/
 │   └── src/
-│       ├── api/            # axios wrappers per feature (auth, upload, ai, chat, sessions)
-│       ├── components/     # UI components (+ upload/ subfolder for the upload flow)
-│       ├── constants/       # shared constants (AI modes, nav items, accepted file types)
-│       ├── context/         # AuthContext
-│       ├── hooks/           # useFileUpload, useSessionLoader, useAIGeneration, useDesktopSessions
-│       └── utils/           # small pure helpers (file icons, etc.)
-│
-└── server/
-    ├── controllers/         # aiController, authController, chatController, sessionController, uploadController
-    ├── middleware/          # auth (required/optional), upload (multer + validation)
-    ├── models/              # User, Session, DocumentChunk
-    ├── routes/
-    └── utils/               # extraction, chunking, embeddings, retrieval, title generation
+│       ├── api/              # API clients
+│       ├── components/       # UI components
+│       ├── constants/        # Shared constants
+│       ├── context/          # React context and authentication
+│       ├── hooks/            # Reusable application hooks
+│       └── utils/            # Frontend helpers
+├── docs/
+│   └── screenshots/          # Application screenshots
+├── server/
+│   ├── config/               # Database configuration
+│   ├── controllers/          # Request handlers
+│   ├── middleware/           # Authentication and upload middleware
+│   ├── models/               # Mongoose models
+│   ├── routes/               # API routes
+│   └── utils/                # Extraction, chunking, embeddings, retrieval
+├── package.json              # Root development scripts
+└── README.md
 ```
-
----
 
 ## Getting Started
 
+Follow these steps to run the application locally.
+
 ### Prerequisites
-- Node.js 22.13 or newer
-- A MongoDB Atlas cluster (with a Vector Search index named `vector_index` on the `DocumentChunk.embedding` field, 768 dimensions)
-- A Google Gemini API key ([aistudio.google.com](https://aistudio.google.com/apikey))
-- A Google OAuth Client ID ([console.cloud.google.com](https://console.cloud.google.com))
-- (Optional) A free Groq API key for smart session titles
 
-### Install dependencies
+- Node.js **22.13 or newer** and npm.
+- A MongoDB Atlas cluster.
+- A Google Gemini API key: [Google AI Studio](https://aistudio.google.com/apikey).
+- A Google OAuth 2.0 client ID: [Google Cloud Console](https://console.cloud.google.com/).
+- A Groq API key is optional and is used for AI-generated session titles.
 
-From the project root, run:
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/Namanshrestha-bit/DocuMind-AI.git
+cd DocuMind-AI
+```
+
+### 2. Install Dependencies
+
+Run these commands from the project root:
 
 ```bash
 npm ci --prefix client
@@ -204,31 +236,45 @@ npm ci --prefix server
 npm ci
 ```
 
-The root install adds `concurrently`, which lets one command start both the frontend and backend.
+The root package installs `concurrently`, which is used to start the frontend and backend together.
 
-### Configure environment variables
+### 3. Configure MongoDB Atlas
 
-Create `server/.env`:
+Create a MongoDB Atlas cluster and configure an Atlas Vector Search index for the `DocumentChunk` collection.
+
+The index used by the application is named **`vector_index`** and must index the `embedding` field with **768 dimensions**.
+
+Make sure the index definition is compatible with the application's vector-search query and filter fields.
+
+### 4. Configure Environment Variables
+
+Create a `.env` file inside the `server` directory:
 
 ```env
 PORT=5000
 MONGO_URI=your_mongodb_connection_string
 GEMINI_API_KEY=your_gemini_api_key
 GOOGLE_CLIENT_ID=your_google_oauth_client_id
-JWT_SECRET=a_long_random_secret_string
+JWT_SECRET=replace_with_a_long_random_secret
 CLIENT_URL=http://localhost:5173
-API_KEY_ENCRYPTION_SECRET=a_long_random_secret_string
-GROQ_API_KEY=your_groq_api_key   # optional — smart titles fall back gracefully without it
+API_KEY_ENCRYPTION_SECRET=replace_with_a_secure_random_secret
+GROQ_API_KEY=your_groq_api_key
 ```
 
-Create `client/.env`:
+`GROQ_API_KEY` is optional. It enables AI-generated session titles; the application can fall back when it is not configured or unavailable.
+
+Create a `.env` file inside the `client` directory:
 
 ```env
 VITE_API_BASE_URL=http://localhost:5000/api
 VITE_GOOGLE_CLIENT_ID=your_google_oauth_client_id
 ```
 
-### Start the app
+Use your own credentials.
+
+**Never commit `.env` files, API keys, database connection strings, or JWT secrets to Git.** Configure the corresponding production environment variables in your hosting provider as well.
+
+### 5. Start the Application
 
 From the project root, run:
 
@@ -236,114 +282,117 @@ From the project root, run:
 npm run dev
 ```
 
-This starts both services: the backend at `http://localhost:5000` and the frontend at `http://localhost:5173`.
+This starts both services:
 
-> Note: users can also paste their own Gemini API key directly in the app (BYOK) — it's encrypted and stored server-side, tied to an anonymous device cookie (not `localStorage`), so it works before login too. Anonymous use is capped at 5 lifetime requests; signing in removes that cap and links the key to the account. If no user key is provided, the server falls back to its own `GEMINI_API_KEY`.
+| Service | Local URL |
+|---|---|
+| Frontend | http://localhost:5173 |
+| Backend | http://localhost:5000 |
 
 ---
 
 ## Environment Variables
 
-| Variable | Location | Required | Description |
-|---|---|---|---|
-| `MONGO_URI` | server | ✅ | MongoDB Atlas connection string |
-| `GEMINI_API_KEY` | server | ✅ | Fallback Gemini key if a user hasn't supplied their own |
-| `GOOGLE_CLIENT_ID` | server + client | ✅ | Google OAuth client ID |
-| `JWT_SECRET` | server | ✅ | Signs the app's own session JWTs |
-| `CLIENT_URL` | server | ✅ | Allowed CORS origin (your deployed frontend URL) |
-| `GROQ_API_KEY` | server | ⬜ | Enables AI-generated session titles; silently skipped if absent |
-| `API_KEY_ENCRYPTION_SECRET` | server | ✅ | Encrypts user-supplied Gemini API keys at rest (AES-256-GCM) |
-| `VITE_API_BASE_URL` | client | ✅ | Backend API base URL |
-| `VITE_GOOGLE_CLIENT_ID` | client | ✅ | Google OAuth client ID (frontend) |
+### Server (`server/.env`)
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `PORT` | No | Backend port. |
+| `MONGO_URI` | Yes | MongoDB Atlas connection string. |
+| `GEMINI_API_KEY` | Yes* | Server fallback Gemini API key. |
+| `GOOGLE_CLIENT_ID` | Yes | Google OAuth client ID used by the server. |
+| `JWT_SECRET` | Yes | Secret used to sign application JWTs. |
+| `CLIENT_URL` | Yes | Frontend origin allowed by the server's CORS configuration. |
+| `API_KEY_ENCRYPTION_SECRET` | Yes | Secret used to encrypt user-provided API keys. |
+| `GROQ_API_KEY` | No | Enables AI-generated session titles. |
+
+### Client (`client/.env`)
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `VITE_API_BASE_URL` | Yes | Base URL for the backend API. |
+| `VITE_GOOGLE_CLIENT_ID` | Yes | Google OAuth client ID used by the frontend. |
+
+`GEMINI_API_KEY` is required for the server fallback flow. Users may also provide their own Gemini key through the application, depending on the configured usage mode.
 
 ---
 
-## API Reference
+## API Overview
 
-All routes are prefixed with `/api`.
+All backend routes are prefixed with `/api`.
 
-| Method | Route | Auth | Description |
-|---|---|---|---|
-| `POST` | `/upload` | optional | Upload + extract + embed documents |
-| `POST` | `/ai/generate` | optional | Summary/Notes/Explain for a fresh upload |
-| `POST` | `/ai/generate-from-session` | required | Summary/Notes/Explain for a saved session |
-| `POST` | `/ai/chat` | optional | RAG chat for a fresh upload |
-| `POST` | `/ai/chat-from-session` | required | RAG chat for a saved session (persists history) |
-| `POST` | `/auth/google` | — | Verify Google ID token, issue app JWT |
-| `GET` | `/auth/me` | required | Get current user from JWT |
-| `POST` | `/sessions` | required | Save a new session |
-| `GET` | `/sessions` | required | List current user's sessions |
-| `GET` | `/sessions/:id` | required | Get full session detail |
-| `PATCH` | `/sessions/:id` | required | Save a generated response into a session |
-| `DELETE` | `/sessions/:id` | required | Delete a session |
-| `POST` | `/apikey` | optional | Save/encrypt the caller's Gemini API key |
-| `GET` | `/apikey/status` | optional | Check if a key exists + remaining guest requests |
-| `POST` | `/guest-session` | optional | Save in-progress anonymous work (documents, chat, cached results) |
-| `GET` | `/guest-session` | optional | Restore in-progress anonymous work |
-| `DELETE` | `/guest-session` | optional | Discard in-progress anonymous work |
-| `POST` | `/guest-session/convert` | required | Convert a pending guest session into a permanent saved session on login |
-| `GET` | `/notifications` | required | List current user's notifications |
-| `PATCH` | `/notifications/:id/read` | required | Mark a notification as read |
-| `DELETE` | `/notifications/:id` | required | Delete a notification |
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/upload` | Upload files, extract text, and create embeddings. |
+| `POST` | `/ai/generate` | Generate Summary, Notes, or Explain output for a fresh upload. |
+| `POST` | `/ai/generate-from-session` | Generate content from a saved session. |
+| `POST` | `/ai/chat` | Ask a question about a fresh upload. |
+| `POST` | `/ai/chat-from-session` | Chat with a saved session and persist chat history. |
+| `POST` | `/auth/google` | Verify Google sign-in and issue an application JWT. |
+| `GET` | `/auth/me` | Get the authenticated user. |
+| `POST` | `/sessions` | Save a session. |
+| `GET` | `/sessions` | List the current user's sessions. |
+| `GET` | `/sessions/:id` | Retrieve a session. |
+| `PATCH` | `/sessions/:id` | Update a saved session response. |
+| `DELETE` | `/sessions/:id` | Delete a session. |
+| `POST` | `/apikey` | Save a user-provided Gemini API key. |
+| `GET` | `/apikey/status` | Check API-key status and guest usage. |
+| `POST` | `/guest-session` | Save temporary anonymous work. |
+| `GET` | `/guest-session` | Restore temporary anonymous work. |
+| `DELETE` | `/guest-session` | Discard temporary anonymous work. |
+| `POST` | `/guest-session/convert` | Convert a guest session after sign-in. |
+| `GET` | `/notifications` | List user notifications. |
+| `PATCH` | `/notifications/:id/read` | Mark a notification as read. |
+| `DELETE` | `/notifications/:id` | Delete a notification. |
 
-The `/api/ai/*` routes are rate-limited (20 requests / 5 minutes / IP) to protect the Gemini quota from abuse.
+The AI routes are rate-limited to help protect the configured model API quota.
 
----
+## Important Implementation Notes
 
-## Design Decisions Worth Knowing
-
-A few non-obvious choices, documented for anyone reading the codebase:
-
-- **Two AI-generation code paths (fresh upload vs. saved session)** exist because the in-memory `knowledgeStore` used for a fresh upload doesn't survive a server restart or a different upload batch. Reopened sessions read `extractedText` directly from MongoDB instead.
-- **Chat retrieves chunks, not full documents** — Summary/Notes/Explain intentionally send the whole document to Gemini (they need the full picture), while chat only sends the top-k semantically relevant chunks, since a single question rarely needs the entire document and this is significantly cheaper per exchange.
-- **Content-hash deduplication** on embeddings — re-uploading an identical file skips a redundant Gemini embedding call entirely.
-- **Session titles are generated once, then locked** (`titleSource: "default" | "groq" | "fallback"`) — reopening a session never re-rolls or re-spends quota on its title.
-- **`gemini-embedding-001` at 768 dimensions** — Google deprecated `text-embedding-004` on Jan 14, 2026; this project already migrated, with `outputDimensionality` explicitly pinned since Atlas vector indexes can't be resized after creation.
-
----
+- **Fresh uploads and saved sessions use different data paths.** Fresh uploads can use an in-memory knowledge store for immediate processing. Reopened sessions are loaded from MongoDB so they remain available after a server restart.
+- **Generation and chat use different context strategies.** Summary, Notes, and Explain use document-level content, while chat retrieves relevant chunks to keep each question focused.
+- **Embeddings are deduplicated by content hash.** Re-uploading identical content can reuse existing embeddings instead of generating them again.
+- **Temporary and saved data have different lifecycles.** Anonymous or unsaved upload data is temporary; signed-in users can save work as persistent sessions.
+- **Multi-document retrieval is balanced.** Retrieval is performed across selected documents so that one document is less likely to dominate the context.
 
 ## Known Limitations
 
-- Text extraction does not perform OCR on images/charts embedded *inside* PDFs or PPTX files (only standalone image uploads get OCR). Low-text-density documents are flagged so the AI is transparent about this gap instead of guessing.
-- The in-memory `knowledgeStore` used for fresh uploads is per-process — this works correctly for a single-server deployment but would need to move to Redis (or MongoDB) before scaling behind a load balancer with multiple instances.
-- Anonymous (not-logged-in) work is kept temporarily (24 hours) so it survives a refresh, and can be converted into a permanent saved session upon login — but it is not retained indefinitely the way a logged-in session is.
-
----
+- OCR is available for standalone image uploads. Text inside images embedded within PDFs or PowerPoint files is not independently OCR-processed by the current extraction workflow.
+- Fresh-upload state uses an in-memory store. A multi-instance backend deployment would need shared storage, such as Redis or a database-backed workflow, for that state.
+- Anonymous work is temporary and is not retained indefinitely like a saved signed-in session.
+- AI-generated content depends on external model APIs, configured credentials, and service availability. Answers should be checked against the cited source material for important decisions.
 
 ## Roadmap
 
-**Recently completed:**
-- [x] Session title display in the full-screen chat header (desktop + mobile)
-- [x] Balanced multi-document retrieval in chat (per-document vector search instead of one global top-k)
-- [x] Deployed live on Vercel
-- [x] Global error boundary for graceful failure recovery
-- [x] Installable PWA with offline-aware caching and update prompts
+Potential improvements include:
 
-**Still planned:**
-- [ ] **Flashcards generator** — auto-generate spaced-repetition-style flashcards from a document
-- [ ] **Quiz generator** — auto-generate multiple-choice/short-answer quizzes with answer keys
-- [ ] **"Important Questions"** — likely-exam-question generation for revision
-- [ ] Streaming AI responses instead of a single blocking response
-- [ ] Exportable summaries/notes (PDF/Markdown download)
-- [ ] True page-number citation tracking (requires extraction/chunking pipeline changes)
-- [ ] Refine multi-file Groq titles to a cleaner "Primary Topic +N more" format
-- [ ] Automated test coverage (unit + integration)
-
----
+- [ ] Flashcard generation from uploaded documents.
+- [ ] Quiz generation with answer keys.
+- [ ] Important-question generation for revision.
+- [ ] Streaming AI responses.
+- [ ] Export summaries and notes to PDF or Markdown.
+- [ ] More precise page-level source citations.
+- [ ] Automated unit and integration tests.
 
 ## Contributing
 
-This is currently a solo learning project, but issues, suggestions, and pull requests are welcome. If you spot a bug or have an idea, please open an issue first to discuss what you'd like to change.
+Issues, suggestions, and pull requests are welcome. Before contributing, open an issue to describe the proposed change.
 
-1. Fork the repo
-2. Create a feature branch (`git checkout -b feature/your-feature`)
-3. Commit your changes
-4. Open a pull request
+1. Fork the repository.
+2. Create a feature branch: `git checkout -b feature/your-feature`.
+3. Commit your changes with a clear message.
+4. Push the branch and open a pull request.
+
+## Maintainer
+
+Maintained by [Naman Shrestha](https://github.com/Namanshrestha-bit).
 
 ---
 
 <div align="center">
 
-Created by [Naman Shrestha](https://github.com/Namanshrestha-bit).
+Built to make working with long documents more interactive and accessible.
+
+<a href="https://documind-ai-brown.vercel.app/">Open DocuMind AI</a>
 
 </div>
